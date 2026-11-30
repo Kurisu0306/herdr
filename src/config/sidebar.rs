@@ -447,8 +447,9 @@ impl AgentsSidebarConfig {
 impl Default for AgentsSidebarConfig {
     fn default() -> Self {
         Self {
-            // The session title leads each entry; the space is named by its group header.
-            // The state is spelled out only when the agent is done or needs attention.
+            // The session title leads each entry. The state is spelled out only when the agent
+            // is done or needs attention. The space name is left out where it tells no entries
+            // apart, such as under a group header, and the machine name where a header names it.
             rows: vec![
                 vec![
                     AgentSidebarToken::StateIcon,
@@ -464,6 +465,8 @@ impl Default for AgentsSidebarConfig {
                             .map(SidebarTokenRule::hide_equal)
                             .collect(),
                     },
+                    AgentSidebarToken::Machine,
+                    AgentSidebarToken::Workspace,
                     AgentSidebarToken::Tab,
                 ],
             ],
@@ -524,7 +527,7 @@ mod tests {
             r#"
 rows = [
   ["state_icon", "terminal_title_stripped"],
-  ["agent", { token = "state_text", rules = [{ equals = "idle", hide = true }, { equals = "working", hide = true }, { equals = "unknown", hide = true }] }, "tab"],
+  ["agent", { token = "state_text", rules = [{ equals = "idle", hide = true }, { equals = "working", hide = true }, { equals = "unknown", hide = true }] }, "machine", "workspace", "tab"],
 ]
 "#,
         )

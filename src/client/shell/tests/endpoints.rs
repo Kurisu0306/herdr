@@ -1468,18 +1468,24 @@ fn aggregate_agents_use_configured_rows_machine_token_and_status_colors() {
     state.set_endpoint_snapshot(&endpoint_id, Box::new(remote));
 
     let frame = state.compose(100, 28).expect("combined endpoint frame");
-    let text = frame
-        .cells
-        .chunks(frame.width as usize)
-        .map(|row| {
-            row.iter()
-                .map(|cell| cell.symbol.as_str())
-                .collect::<String>()
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(text.contains("○ Local · local agent"), "frame: {text}");
-    assert!(text.contains("× Build · remote agent"), "frame: {text}");
+    let frame_text = |frame: &FrameData| {
+        frame
+            .cells
+            .chunks(frame.width as usize)
+            .map(|row| {
+                row.iter()
+                    .map(|cell| cell.symbol.as_str())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let text = frame_text(&frame);
+    // Grouped, each header names the machine, so the entries under it leave it out.
+    assert!(text.contains("Local · client-shell"), "frame: {text}");
+    assert!(text.contains("Build · client-shell"), "frame: {text}");
+    assert!(text.contains("○ local agent"), "frame: {text}");
+    assert!(text.contains("× remote agent"), "frame: {text}");
     assert!(text.contains("grouped"), "frame: {text}");
     let toggle = state.hits.agent_sort_toggle;
     assert!(!toggle.is_empty());
@@ -1494,6 +1500,18 @@ fn aggregate_agents_use_configured_rows_machine_token_and_status_colors() {
         crate::config::AgentPanelSortConfig::Priority
     );
     assert!(click.actions.is_empty());
+
+    // The flat list has no headers, so each entry names its machine.
+    let flat = state.compose(100, 28).expect("priority endpoint frame");
+    let flat_text = frame_text(&flat);
+    assert!(
+        flat_text.contains("○ Local · local agent"),
+        "frame: {flat_text}"
+    );
+    assert!(
+        flat_text.contains("× Build · remote agent"),
+        "frame: {flat_text}"
+    );
 
     let buffer = frame
         .to_ratatui_buffer()
@@ -1689,8 +1707,11 @@ fn selected_default_view_ignores_inactive_endpoint_projection() {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    assert!(text.contains("Local · local agent"), "frame: {text}");
-    assert!(text.contains("Build · remote agent"), "frame: {text}");
+    // Each machine's header names it, so its entries leave the machine out.
+    assert!(text.contains("Local · client-shell"), "frame: {text}");
+    assert!(text.contains("Build · client-shell"), "frame: {text}");
+    assert!(text.contains(" local agent"), "frame: {text}");
+    assert!(text.contains(" remote agent"), "frame: {text}");
     assert!(text.contains("grouped"), "frame: {text}");
 }
 

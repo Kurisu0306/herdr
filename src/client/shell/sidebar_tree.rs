@@ -128,7 +128,7 @@ fn tree_entries<'a>(
         if !collapsed {
             entries.extend(rows.into_iter().map(|mut row| {
                 // The space row above already names the space.
-                row.drop_space_only_rows();
+                row.drop_named_space(false);
                 TreeEntry::Agent(row)
             }));
         }

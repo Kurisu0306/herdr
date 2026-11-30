@@ -172,23 +172,21 @@ fn agent_list(
             ))
         })
         .collect::<Vec<_>>();
-    let name = |row: &EndpointAgentRow| {
-        spaces
-            .iter()
-            .find(|(endpoint_id, _)| **endpoint_id == row.endpoint_id)
-            .map_or(row.agent.workspace_id.as_str(), |(_, spaces)| {
-                super::agent_filter::space_name(spaces, &row.agent.workspace_id)
-            })
-            .to_owned()
-    };
+    let space = |row| row_space(&spaces, row);
+    let name = |row: &EndpointAgentRow| row_space(&spaces, row).to_owned();
     let starts = if !filtered && super::agent_groups::grouped_order(config, agent_view_label) {
         super::agent_groups::group_starts(rows.iter().map(|row| (&row.endpoint_id, name(row))))
     } else {
         Vec::new()
     };
-    if filtered || !starts.is_empty() {
+    // Entries name their space only where it tells them apart: not under a header, and not
+    // when every listed agent is in one space, as under a selected chip. Headers here name
+    // the machine too; a chip names only the space.
+    let one_space =
+        super::agent_groups::all_same(rows.iter().map(|row| (&row.endpoint_id, space(row))));
+    if one_space || !starts.is_empty() {
         rows.iter_mut()
-            .for_each(|row| row.agent.drop_space_only_rows());
+            .for_each(|row| row.agent.drop_named_space(!starts.is_empty()));
     }
     super::agent_groups::grouped_items(rows, &starts, |row, _| {
         super::agent_groups::AgentGroupHeader {
@@ -202,6 +200,19 @@ fn agent_list(
             fold: None,
         }
     })
+}
+
+/// The name of the space a row's agent is in, as its machine's space list resolves it.
+fn row_space<'a>(
+    spaces: &[(&ClientEndpointId, super::agent_filter::SpaceLabels<'a>)],
+    row: &'a EndpointAgentRow,
+) -> &'a str {
+    spaces
+        .iter()
+        .find(|(endpoint_id, _)| **endpoint_id == row.endpoint_id)
+        .map_or(row.agent.workspace_id.as_str(), |(_, spaces)| {
+            super::agent_filter::space_name(spaces, &row.agent.workspace_id)
+        })
 }
 
 fn agent_rows(

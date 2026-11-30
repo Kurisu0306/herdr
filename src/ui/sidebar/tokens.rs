@@ -26,7 +26,7 @@ pub(crate) enum ResolvedTokenKind {
 }
 
 impl ResolvedTokenKind {
-    fn text_value(&self) -> Option<&str> {
+    pub(crate) fn text_value(&self) -> Option<&str> {
         match self {
             Self::StateText(value)
             | Self::Machine(value)
@@ -48,7 +48,7 @@ impl ResolvedToken {
     }
 
     #[cfg(test)]
-    pub(super) fn unstyled(kind: ResolvedTokenKind) -> Self {
+    pub(crate) fn unstyled(kind: ResolvedTokenKind) -> Self {
         Self::new(kind, SidebarTokenStyle::default())
     }
 }
@@ -543,6 +543,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
                     ],
                     vec![
                         ResolvedTokenKind::Agent("pi".into()),
+                        ResolvedTokenKind::Workspace("repo".into()),
                         ResolvedTokenKind::Tab("api".into()),
                     ],
                 ],
@@ -555,6 +556,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
                 vec![
                     ResolvedTokenKind::Agent("pi".into()),
                     ResolvedTokenKind::StateText(state.into()),
+                    ResolvedTokenKind::Workspace("repo".into()),
                     ResolvedTokenKind::Tab("api".into()),
                 ]
             );

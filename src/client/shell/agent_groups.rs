@@ -89,6 +89,14 @@ pub(super) fn group_starts<K: PartialEq>(keys: impl Iterator<Item = K>) -> Vec<b
     starts
 }
 
+/// Whether every key is the same one, so naming it on each row tells nothing apart.
+pub(super) fn all_same<K: PartialEq>(mut keys: impl Iterator<Item = K>) -> bool {
+    let Some(first) = keys.next() else {
+        return true;
+    };
+    keys.all(|key| key == first)
+}
+
 /// For each key, the position at which that key first appeared.
 pub(super) fn first_appearance_ranks<K: PartialEq>(keys: impl Iterator<Item = K>) -> Vec<usize> {
     let mut seen = Vec::new();

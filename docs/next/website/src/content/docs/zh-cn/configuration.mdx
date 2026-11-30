@@ -309,7 +309,7 @@ text = "#cdd6f4"
 
 有 agent 在多个工作区中运行时，Agents 面板标题下方会显示一排工作区标签。点击某个标签只列出该工作区的 agent；再次点击它或点击 `all` 可恢复显示全部工作区。工作区处于 blocked 或 done 状态时，它的标签会显示对应的状态颜色，这样选中其他工作区时也能注意到有工作区在等你处理。这个选择只保存在当前客户端，客户端退出后失效。它同样作用于折叠的侧边栏、移动端 Agents 列表，以及上一个/下一个和按序号聚焦 agent；如果已有生效的 Agent 视图，它会在其基础上进一步筛选，而不是替换它。移动端 Agents 列表没有标签，选中某个工作区时会提供 `show all spaces` 用来取消选择。
 
-排序为 `grouped` 时，展开的列表还会在每个工作区的 agent 上方显示该工作区名称的小标题。小标题只用来标明工作区，筛选列表只通过标签进行。在小标题或已选中的标签之下，只包含 `workspace` token 的行会被省略，因为工作区名称已经显示。priority 排序和 Agent 视图会让不同工作区的 agent 交错排列，因此保持平铺列表并显示所有已配置的行。同一台机器上同名的工作区（例如在同一目录下打开的两个工作区）视为一个：它们共用一个标签和一个小标题，grouped 排序下它们的 agent 会排在一起。点击小标题右侧的控件可以折叠该工作区：它的 agent 会从列表和 agent 导航中移除，小标题显示其中包含的数量，这个选择按端点记住。折叠功能适用于单台机器的列表。
+排序为 `grouped` 时，展开的列表还会在每个工作区的 agent 上方显示该工作区名称的小标题。小标题只用来标明工作区，筛选列表只通过标签进行。在小标题之下，以及列表中的 agent 都在同一个工作区时（例如选中标签后），工作区名称无法区分它们，因此各条目会省去 `workspace` token；跨多台机器的小标题还会标明机器，因此 `machine` token 也会省去。省去后不再有文字的行（例如只包含工作区名称的行）会被省略。priority 排序和 Agent 视图会让不同工作区的 agent 交错排列，因此保持平铺列表并显示所有已配置的行。同一台机器上同名的工作区（例如在同一目录下打开的两个工作区）视为一个：它们共用一个标签和一个小标题，grouped 排序下它们的 agent 会排在一起。点击小标题右侧的控件可以折叠该工作区：它的 agent 会从列表和 agent 导航中移除，小标题显示其中包含的数量，这个选择按端点记住。折叠功能适用于单台机器的列表。
 
 展开的列表中，每个 agent 第一行的末尾会显示它进入当前状态已有多久，例如 `now`、`5m`、`3h` 或 `2d`。这需要服务器记录状态变化的时间，来自旧版服务器的行不会显示。这个时间会随会话一起保存，因此服务器重启后仍处于同一状态的 agent 会保留原来的时间。侧边栏过窄、会影响行内文字阅读时也不显示。服务器通过保留的窗格 token `herdr.state_changed_at`（毫秒级 Unix 时间）发布这个时间，它也会出现在 `agent list` 中。
 
@@ -379,7 +379,7 @@ status_indicators = "dots"
 row_gap = 0
 rows = [
   ["state_icon", "terminal_title_stripped"],
-  ["agent", { token = "state_text", rules = [{ equals = "idle", hide = true }, { equals = "working", hide = true }, { equals = "unknown", hide = true }] }, "tab"],
+  ["agent", { token = "state_text", rules = [{ equals = "idle", hide = true }, { equals = "working", hide = true }, { equals = "unknown", hide = true }] }, "machine", "workspace", "tab"],
 ]
 
 [ui.sidebar.spaces]

@@ -21,12 +21,19 @@ pub(super) struct AgentRow {
 }
 
 impl AgentRow {
-    /// Drops rows that only repeat the space name, for lists where a group header or the
-    /// selected chip already names the space.
-    pub(super) fn drop_space_only_rows(&mut self) {
-        self.rows.retain(|row| {
-            !row.iter()
-                .all(|token| matches!(token.kind, crate::ui::ResolvedTokenKind::Workspace(_)))
+    /// Leaves the space name out, and the machine name when `machine_named`, for lists where a
+    /// group header or the selected chip already names them. A row left without text, such as
+    /// one that held only the space name, is dropped.
+    pub(super) fn drop_named_space(&mut self, machine_named: bool) {
+        use crate::ui::ResolvedTokenKind;
+        self.rows.retain_mut(|row| {
+            let tokens = row.len();
+            row.retain(|token| match token.kind {
+                ResolvedTokenKind::Workspace(_) => false,
+                ResolvedTokenKind::Machine(_) => !machine_named,
+                _ => true,
+            });
+            row.len() == tokens || row.iter().any(|token| token.kind.text_value().is_some())
         });
     }
 }
@@ -235,8 +242,14 @@ pub(super) fn render_agent_panel(
     } else {
         Vec::new()
     };
-    if filter.is_some() || !starts.is_empty() {
-        rows.iter_mut().for_each(AgentRow::drop_space_only_rows);
+    // Entries name their space only where it tells them apart: not under a header, and not
+    // when every listed agent is in one space, as under a selected chip.
+    let one_space = super::agent_groups::all_same(
+        rows.iter()
+            .map(|row| super::agent_filter::space_name(&spaces, &row.workspace_id)),
+    );
+    if one_space || !starts.is_empty() {
+        rows.iter_mut().for_each(|row| row.drop_named_space(false));
     }
     let items = super::agent_groups::grouped_items(rows, &starts, |row, agents| {
         super::agent_groups::AgentGroupHeader {

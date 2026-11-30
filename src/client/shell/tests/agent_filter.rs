@@ -324,6 +324,101 @@ fn interleaved_orders_keep_the_flat_list() {
     assert!(state.hits.agent_group_headers.is_empty());
 }
 
+/// The text drawn inside an agent's entry.
+fn agent_entry_text(state: &mut ClientShellState, pane_id: &str) -> String {
+    let frame = state.compose(106, 30).expect("agent sidebar frame");
+    let rect = agent_rect(state, pane_id);
+    frame_rows(&frame)[rect.y as usize..rect.bottom() as usize]
+        .iter()
+        .map(|row| {
+            row.chars()
+                .skip(rect.x as usize)
+                .take(rect.width as usize)
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn default_rows_name_the_space_only_where_it_tells_agents_apart() {
+    // Under its header the entry leaves the space out.
+    let mut grouped = two_space_state();
+    assert!(!agent_entry_text(&mut grouped, "pane_2").contains("second"));
+
+    // Priority order interleaves spaces under no header, so each entry names its own.
+    let mut priority = Config::default();
+    priority.ui.agent_panel_sort = crate::config::AgentPanelSortConfig::Priority;
+    let mut flat = composed(&priority, two_space_snapshot());
+    assert!(flat.hits.agent_group_headers.is_empty());
+    assert!(agent_entry_text(&mut flat, "pane_2").contains("second"));
+    assert!(agent_entry_text(&mut flat, "pane_1").contains("client-shell"));
+
+    // With every agent in one space, the name would not tell them apart.
+    let mut one_space = two_space_snapshot();
+    one_space.agents[1].workspace_id = "ws_1".into();
+    one_space.agents[1].tab_id = "tab_1".into();
+    let mut single = composed(&priority, one_space);
+    assert!(!agent_entry_text(&mut single, "pane_2").contains("client-shell"));
+}
+
+#[test]
+fn naming_the_space_leaves_out_its_tokens_and_rows_left_without_text() {
+    use crate::ui::{ResolvedToken, ResolvedTokenKind as Kind};
+    let row = |kinds: Vec<Kind>| {
+        kinds
+            .into_iter()
+            .map(ResolvedToken::unstyled)
+            .collect::<Vec<_>>()
+    };
+    let entry = || super::super::agent_sidebar::AgentRow {
+        pane_id: "pane_1".into(),
+        workspace_id: "ws_1".into(),
+        age: None,
+        status: AgentStatus::Idle,
+        focused: false,
+        rows: vec![
+            row(vec![Kind::StateIcon, Kind::TerminalTitle("title".into())]),
+            row(vec![
+                Kind::Agent("pi".into()),
+                Kind::Machine("laptop".into()),
+                Kind::Workspace("repo".into()),
+            ]),
+            row(vec![Kind::StateIcon, Kind::Workspace("repo".into())]),
+            row(vec![Kind::Workspace("repo".into())]),
+        ],
+    };
+    let kinds = |entry: super::super::agent_sidebar::AgentRow| {
+        entry
+            .rows
+            .into_iter()
+            .map(|row| row.into_iter().map(|token| token.kind).collect::<Vec<_>>())
+            .collect::<Vec<_>>()
+    };
+
+    // A chip names only the space.
+    let mut chip = entry();
+    chip.drop_named_space(false);
+    assert_eq!(
+        kinds(chip),
+        vec![
+            vec![Kind::StateIcon, Kind::TerminalTitle("title".into())],
+            vec![Kind::Agent("pi".into()), Kind::Machine("laptop".into())],
+        ]
+    );
+
+    // A header across machines names the machine too.
+    let mut header = entry();
+    header.drop_named_space(true);
+    assert_eq!(
+        kinds(header),
+        vec![
+            vec![Kind::StateIcon, Kind::TerminalTitle("title".into())],
+            vec![Kind::Agent("pi".into())],
+        ]
+    );
+}
+
 #[test]
 fn one_space_keeps_the_list_without_a_header() {
     let mut projected = two_space_snapshot();
