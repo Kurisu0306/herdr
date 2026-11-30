@@ -2098,15 +2098,18 @@ impl TerminalState {
 
     /// Records when the agent changed into `state`.
     ///
-    /// A restored agent passes through other states while it starts up and is then detected in
-    /// its saved state again. That is the stretch it was already in, not a new change, so it
-    /// keeps the saved time. Later returns to that state are real changes.
+    /// A restored agent may show as working or unknown while it starts up and is then detected
+    /// in its saved state again. That is the stretch it was already in, not a new change, so it
+    /// keeps the saved time. Waiting on the user in another state means it has started up and
+    /// that stretch is over, so from then on, as after the saved state is seen, a return to
+    /// the saved state is a real change.
     pub fn stamp_agent_state_change(&mut self, state: AgentState, now: Instant, now_ms: u64) {
         let restored = self.restored_agent_state_change.filter(|restored| {
             now.saturating_duration_since(restored.restored_at) < RESTORED_STATE_SETTLE
         });
         let resumed = restored.filter(|restored| restored.state == state);
-        self.restored_agent_state_change = restored.filter(|_| resumed.is_none());
+        let starting_up = matches!(state, AgentState::Working | AgentState::Unknown);
+        self.restored_agent_state_change = restored.filter(|_| resumed.is_none() && starting_up);
         self.last_agent_state_change_at_ms =
             Some(resumed.map_or(now_ms, |restored| restored.at_ms));
     }
@@ -2517,6 +2520,56 @@ mod tests {
         terminal.stamp_agent_state_change(AgentState::Working, after(20), 9_600);
         terminal.stamp_agent_state_change(AgentState::Idle, after(30), 9_700);
         assert_eq!(terminal.last_agent_state_change_at_ms, Some(9_700));
+    }
+
+    #[test]
+    fn restored_agent_waiting_in_another_state_drops_its_saved_change_time() {
+        let restored_at = Instant::now();
+        let after = |seconds| restored_at + Duration::from_secs(seconds);
+
+        // Blocked before the restart, idle once resumed: answering it is over, so blocking
+        // again after new work is a new change.
+        let mut terminal = test_terminal();
+        terminal.restore_agent_state_change(AgentState::Blocked, 1_000, restored_at);
+        terminal.stamp_agent_state_change(AgentState::Idle, after(5), 9_000);
+        assert_eq!(terminal.last_agent_state_change_at_ms, Some(9_000));
+        terminal.stamp_agent_state_change(AgentState::Working, after(20), 9_100);
+        terminal.stamp_agent_state_change(AgentState::Blocked, after(40), 9_200);
+        assert_eq!(terminal.last_agent_state_change_at_ms, Some(9_200));
+
+        // Working when the server stopped, which ended that work.
+        let mut terminal = test_terminal();
+        terminal.restore_agent_state_change(AgentState::Working, 1_000, restored_at);
+        terminal.stamp_agent_state_change(AgentState::Idle, after(5), 9_000);
+        terminal.stamp_agent_state_change(AgentState::Working, after(30), 9_300);
+        assert_eq!(terminal.last_agent_state_change_at_ms, Some(9_300));
+
+        // Idle before the restart, but a dialog blocks it while it starts.
+        let mut terminal = test_terminal();
+        terminal.restore_agent_state_change(AgentState::Idle, 1_000, restored_at);
+        terminal.stamp_agent_state_change(AgentState::Blocked, after(5), 9_000);
+        terminal.stamp_agent_state_change(AgentState::Idle, after(10), 9_500);
+        assert_eq!(terminal.last_agent_state_change_at_ms, Some(9_500));
+    }
+
+    #[test]
+    fn restored_agent_keeps_its_saved_change_time_through_unknown_while_starting() {
+        let mut terminal = test_terminal();
+        let restored_at = Instant::now();
+        terminal.restore_agent_state_change(AgentState::Idle, 1_000, restored_at);
+
+        terminal.stamp_agent_state_change(
+            AgentState::Unknown,
+            restored_at + Duration::from_secs(1),
+            8_000,
+        );
+        terminal.stamp_agent_state_change(
+            AgentState::Idle,
+            restored_at + Duration::from_secs(3),
+            8_500,
+        );
+
+        assert_eq!(terminal.last_agent_state_change_at_ms, Some(1_000));
     }
 
     #[test]
