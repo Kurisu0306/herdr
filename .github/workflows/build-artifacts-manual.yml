@@ -92,6 +92,14 @@ jobs:
         if: matrix.target == 'aarch64-unknown-linux-musl'
         run: echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
 
+      # Dependencies only: cargo still rebuilds the workspace crates, libghostty-vt included.
+      # A cache is shared between runs on the default branch, not between tags.
+      - name: Restore cargo cache
+        uses: Swatinem/rust-cache@f0d9c3887740aee45f6153b24b3a6b815192ec16 # v2
+        with:
+          cache-bin: false
+          key: ${{ matrix.target }}-${{ inputs.libghostty_optimize }}-simd-${{ inputs.libghostty_simd }}
+
       - name: Remove Zig caches
         run: rm -rf .zig-cache vendor/libghostty-vt/.zig-cache vendor/libghostty-vt/zig-out
 

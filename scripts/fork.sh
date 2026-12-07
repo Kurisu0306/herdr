@@ -143,7 +143,9 @@ cmd_publish() {
   echo "== building Linux on GitHub Actions"
   local started run
   started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  gh workflow run "Build artifacts (manual)" --repo "$slug" --ref "$tag" \
+  # Run on master, which is at the tagged commit: a build cache saved by a run on a tag is
+  # not offered to the next tag, one saved on the default branch is.
+  gh workflow run "Build artifacts (manual)" --repo "$slug" --ref master \
     -f build_group=linux -f libghostty_optimize=ReleaseFast -f libghostty_simd=true >/dev/null
   run=""
   for _ in $(seq 1 30); do
