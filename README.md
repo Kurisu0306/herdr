@@ -22,6 +22,10 @@
   <a href="https://x.com/herdrdev"><img src="https://img.shields.io/badge/follow-%40herdrdev-000000?logo=x&logoColor=white" alt="follow @herdrdev on X" /></a>
 </p>
 
+<p align="center">
+  <a href="https://linux.do"><img src="https://img.shields.io/badge/community-LINUX%20DO-666666?labelColor=333333" alt="LINUX DO community" /></a>
+</p>
+
 ---
 
 ## this fork
