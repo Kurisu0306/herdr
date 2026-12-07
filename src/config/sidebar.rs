@@ -467,7 +467,6 @@ impl Default for AgentsSidebarConfig {
                     },
                     AgentSidebarToken::Machine,
                     AgentSidebarToken::Workspace,
-                    AgentSidebarToken::Tab,
                 ],
             ],
             rows_by_agent: BTreeMap::new(),
@@ -527,7 +526,7 @@ mod tests {
             r#"
 rows = [
   ["state_icon", "terminal_title_stripped"],
-  ["agent", { token = "state_text", rules = [{ equals = "idle", hide = true }, { equals = "working", hide = true }, { equals = "unknown", hide = true }] }, "machine", "workspace", "tab"],
+  ["agent", { token = "state_text", rules = [{ equals = "idle", hide = true }, { equals = "working", hide = true }, { equals = "unknown", hide = true }] }, "machine", "workspace"],
 ]
 "#,
         )

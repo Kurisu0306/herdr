@@ -28,8 +28,10 @@ pub(crate) struct ClientShellConfig {
     pub(super) agent_panel_sort: crate::config::AgentPanelSortConfig,
     /// Whether the expanded sidebar lists each space once with its agents beneath it.
     pub(super) sidebar_tree: bool,
-    /// Space names whose agents the tree sidebar hides. Toggled by clicking, kept per endpoint.
+    /// Space names whose agents the sidebar folds away. Toggled by clicking, kept per endpoint.
     pub(super) collapsed_spaces: HashSet<String>,
+    /// The same for each saved machine listed beside this one.
+    pub(super) remote_collapsed_spaces: HashMap<ClientEndpointId, HashSet<String>>,
     /// Space the Agents panel is narrowed to. Chosen by clicking a chip, never loaded from config.
     pub(super) agent_panel_filter: Option<super::agent_filter::AgentPanelFilter>,
     pub(super) status_indicators: crate::config::StatusIndicatorStyle,
@@ -116,7 +118,7 @@ pub(super) struct ShellHitMap {
     /// Whether any drawn agent row shows how long ago its state changed.
     pub(super) agent_ages_shown: bool,
     /// Collapse toggles on the tree sidebar's space rows, with the space name each one folds.
-    pub(super) space_collapse_toggles: Vec<(Rect, String)>,
+    pub(super) space_collapse_toggles: Vec<(Rect, super::agent_filter::AgentPanelFilter)>,
     /// Space headers inside the grouped Agents list; clicking one selects its space.
     pub(super) agent_group_headers: Vec<(Rect, super::agent_filter::AgentPanelFilter)>,
     pub(super) sidebar_divider: Rect,
@@ -1044,6 +1046,18 @@ impl ClientShellState {
             config.agent_panel_sort = sort;
         }
         config.collapsed_spaces = preferences.collapsed_spaces.iter().cloned().collect();
+        for saved in &preferences.remote_collapsed_spaces {
+            let Ok(profile_id) =
+                crate::client::endpoint::ProfileId::parse(saved.profile_id.clone())
+            else {
+                continue;
+            };
+            config
+                .remote_collapsed_spaces
+                .entry(ClientEndpointId::Ssh(profile_id))
+                .or_default()
+                .extend(saved.collapsed_spaces.iter().cloned());
+        }
         let mut remote_collapsed_groups = HashMap::<ClientEndpointId, HashSet<String>>::new();
         for saved in preferences.remote_collapsed_groups {
             let Ok(profile_id) = crate::client::endpoint::ProfileId::parse(saved.profile_id) else {

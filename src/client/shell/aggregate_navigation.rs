@@ -61,7 +61,7 @@ pub(super) fn aggregate_agent_rows<'a>(
     local: Option<super::agent_sidebar::LocalListOrder<'_>>,
 ) -> Vec<AggregateAgentRow<'a>> {
     let filter = super::agent_filter::live_filter(filter, endpoints);
-    // Folding and the tree sidebar only apply to a single machine, whose order is its own.
+    // A single machine's order is its own, and only it can be arranged as a tree.
     if let (Some(local), Some(endpoint), 1) = (
         local,
         cached_endpoint_snapshots(endpoints).next(),
@@ -70,7 +70,7 @@ pub(super) fn aggregate_agent_rows<'a>(
         let order = super::agent_sidebar::AgentListOrder {
             sort,
             space: filter.map(|filter| filter.space.as_str()),
-            collapsed: Some(local.collapsed),
+            collapsed: local.folds.and_then(|folds| folds.on(endpoint.endpoint_id)),
             tree: local.tree,
         };
         return super::agent_sidebar::ordered_agent_pane_ids(endpoint.snapshot, order)
@@ -114,6 +114,14 @@ pub(super) fn aggregate_agent_rows<'a>(
     let active_index = endpoints
         .iter()
         .position(|endpoint| &endpoint.endpoint_id == active_endpoint_id);
+    // Spaces fold from their group headers, which only the unfiltered grouped order draws.
+    let folds = local.and_then(|local| local.folds).filter(|_| {
+        filter.is_none()
+            && sort == crate::config::AgentPanelSortConfig::Spaces
+            && active_index
+                .and_then(|index| endpoints[index].snapshot.as_deref())
+                .is_none_or(|snapshot| snapshot.agent_view_label.is_none())
+    });
     let active_view = active_index.and_then(|index| {
         let endpoint = &endpoints[index];
         if !endpoint.agent_view_projection_supported {
@@ -184,6 +192,9 @@ pub(super) fn aggregate_agent_rows<'a>(
             gather_same_named_spaces(&mut rows, sort);
         }
         sort_aggregate_rows(&mut rows, sort);
+        if let Some(folds) = folds.filter(|_| view.is_none()) {
+            drop_folded_spaces(&mut rows, folds);
+        }
         return rows;
     }
 
@@ -219,7 +230,42 @@ pub(super) fn aggregate_agent_rows<'a>(
         .collect::<Vec<_>>();
     keep_filtered(&mut rows);
     sort_aggregate_rows(&mut rows, sort);
+    if let Some(folds) = folds {
+        drop_folded_spaces(&mut rows, folds);
+    }
     rows
+}
+
+/// Drops the agents of folded spaces. Rows must be in the grouped order: a fold only applies
+/// where the list draws a header per space, which needs two spaces to appear.
+fn drop_folded_spaces(
+    rows: &mut Vec<AggregateAgentRow<'_>>,
+    folds: super::agent_sidebar::SpaceFolds<'_>,
+) {
+    if folds.is_empty() {
+        return;
+    }
+    let mut spaces = HashMap::new();
+    let keys = rows
+        .iter()
+        .map(|row| {
+            let spaces = spaces
+                .entry(row.endpoint.endpoint_index)
+                .or_insert_with(|| super::agent_filter::space_labels(row.endpoint.snapshot));
+            (
+                row.endpoint.endpoint_index,
+                super::agent_filter::space_name(spaces, &row.agent.workspace_id).to_owned(),
+            )
+        })
+        .collect::<Vec<_>>();
+    if super::agent_groups::group_starts(keys.iter()).is_empty() {
+        return;
+    }
+    let mut keys = keys.into_iter();
+    rows.retain(|row| {
+        keys.next()
+            .is_none_or(|(_, space)| !folds.contains(row.endpoint.endpoint_id, &space))
+    });
 }
 
 /// Keeps each machine's same-named spaces together in the grouped order, as the per-machine

@@ -19,6 +19,20 @@ pub(super) struct GroupFold {
     pub(super) collapsed: bool,
     /// Agents in the space, shown while they are folded away.
     pub(super) agents: usize,
+    /// Blocked or done, when an agent in the space is: a folded space still says it needs the
+    /// user.
+    pub(super) attention: Option<crate::api::schema::AgentStatus>,
+}
+
+/// The state a folded space should be noticed for: blocked before done, nothing otherwise.
+pub(super) fn fold_attention(
+    statuses: impl Iterator<Item = crate::api::schema::AgentStatus>,
+) -> Option<crate::api::schema::AgentStatus> {
+    use crate::api::schema::AgentStatus;
+
+    statuses
+        .filter(|status| matches!(status, AgentStatus::Blocked | AgentStatus::Done))
+        .max_by_key(|status| status_priority(*status))
 }
 
 /// One entry of the Agents list: a row, a row under the header that starts its space, or the
@@ -38,12 +52,12 @@ impl<T> AgentListItem<T> {
 }
 
 /// Turns rows into list items with one header per run that `starts` marks. `header` sees the
-/// first row of a run and the run's length; when it reports the space as folded, the run's rows
-/// are dropped and the header stands alone.
+/// rows of a run; when it reports the space as folded, the run's rows are dropped and the header
+/// stands alone.
 pub(super) fn grouped_items<T>(
     rows: Vec<T>,
     starts: &[bool],
-    mut header: impl FnMut(&T, usize) -> AgentGroupHeader,
+    mut header: impl FnMut(&[T]) -> AgentGroupHeader,
 ) -> Vec<AgentListItem<T>> {
     if starts.is_empty() {
         return rows.into_iter().map(AgentListItem::plain).collect();
@@ -55,7 +69,7 @@ pub(super) fn grouped_items<T>(
         while let Some((_, row)) = rows.next_if(|(index, _)| !starts[*index]) {
             run.push(row);
         }
-        let head = header(&run[0], run.len());
+        let head = header(&run);
         let folded = head.fold.is_some_and(|fold| fold.collapsed);
         let mut run = run.into_iter();
         items.push(AgentListItem {
@@ -166,6 +180,7 @@ mod tests {
             fold: Some(GroupFold {
                 collapsed,
                 agents: 0,
+                attention: None,
             }),
         }
     }
@@ -230,7 +245,7 @@ mod tests {
         let rows = vec!["a1", "a2", "b1"];
         let starts = group_starts(rows.iter().map(|row| &row[..1]));
 
-        let items = grouped_items(rows, &starts, |row, _| header(row.starts_with('a')));
+        let items = grouped_items(rows, &starts, |run| header(run[0].starts_with('a')));
 
         let shape = items
             .iter()
@@ -240,8 +255,20 @@ mod tests {
     }
 
     #[test]
+    fn folded_attention_is_blocked_before_done_and_nothing_else() {
+        use crate::api::schema::AgentStatus::{Blocked, Done, Idle, Working};
+
+        assert_eq!(fold_attention([Working, Idle].into_iter()), None);
+        assert_eq!(fold_attention([Working, Done].into_iter()), Some(Done));
+        assert_eq!(
+            fold_attention([Done, Blocked, Working].into_iter()),
+            Some(Blocked)
+        );
+    }
+
+    #[test]
     fn rows_without_groups_become_plain_items() {
-        let items = grouped_items(vec!["a1", "a2"], &[], |_, _| header(false));
+        let items = grouped_items(vec!["a1", "a2"], &[], |_| header(false));
 
         assert!(items
             .iter()

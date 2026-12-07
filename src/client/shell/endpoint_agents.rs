@@ -9,7 +9,12 @@ pub(super) fn render_collapsed(
     config: &ClientShellConfig,
     hits: &mut ShellHitMap,
 ) {
-    let rows = agent_rows(endpoints, active_endpoint_id, config);
+    let rows = agent_rows(
+        endpoints,
+        active_endpoint_id,
+        config,
+        config.local_list_order(),
+    );
     for (index, row) in rows.into_iter().take(area.height as usize).enumerate() {
         let rect = Rect::new(area.x, area.y + index as u16, area.width, 1);
         if row.agent.focused {
@@ -159,7 +164,16 @@ fn agent_list(
     config: &ClientShellConfig,
     agent_view_label: Option<&str>,
 ) -> Vec<super::agent_groups::AgentListItem<EndpointAgentRow>> {
-    let mut rows = agent_rows(endpoints, active_endpoint_id, config);
+    // Every agent the list could show; folding is applied to the items so a folded space can
+    // still say how many agents it holds.
+    let mut rows = agent_rows(
+        endpoints,
+        active_endpoint_id,
+        config,
+        config
+            .local_list_order()
+            .map(super::agent_sidebar::LocalListOrder::keeping_folded),
+    );
     let filtered =
         super::agent_filter::live_filter(config.agent_panel_filter.as_ref(), endpoints).is_some();
     let spaces = endpoints
@@ -188,16 +202,24 @@ fn agent_list(
         rows.iter_mut()
             .for_each(|row| row.agent.drop_named_space(!starts.is_empty()));
     }
-    super::agent_groups::grouped_items(rows, &starts, |row, _| {
+    let folds = config.space_folds();
+    super::agent_groups::grouped_items(rows, &starts, |run| {
+        let row = &run[0];
+        let space = name(row);
         super::agent_groups::AgentGroupHeader {
-            // Spaces on different machines can share a name.
-            label: format!("{} · {}", row.machine_label, name(row)),
+            // Spaces on different machines can share a name, and each folds on its own machine.
+            label: format!("{} · {space}", row.machine_label),
+            fold: Some(super::agent_groups::GroupFold {
+                collapsed: folds.contains(&row.endpoint_id, &space),
+                agents: run.len(),
+                attention: super::agent_groups::fold_attention(
+                    run.iter().map(|row| row.agent.status),
+                ),
+            }),
             target: super::agent_filter::AgentPanelFilter {
                 endpoint_id: row.endpoint_id.clone(),
-                space: name(row),
+                space,
             },
-            // Folded space names are kept per machine; a list across machines offers none.
-            fold: None,
         }
     })
 }
@@ -219,6 +241,7 @@ fn agent_rows(
     endpoints: &[ClientShellEndpoint],
     active_endpoint_id: &ClientEndpointId,
     config: &ClientShellConfig,
+    local: Option<super::agent_sidebar::LocalListOrder<'_>>,
 ) -> Vec<EndpointAgentRow> {
     let now_ms = crate::agent_state_time::unix_ms_now();
     let mut rendered_rows = endpoints
@@ -249,7 +272,7 @@ fn agent_rows(
         active_endpoint_id,
         config.agent_panel_sort,
         config.agent_panel_filter.as_ref(),
-        config.local_list_order(),
+        local,
     )
     .into_iter()
     .filter_map(|row| {
