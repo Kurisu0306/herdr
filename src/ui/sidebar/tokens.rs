@@ -524,6 +524,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
     fn default_rows_lead_with_the_title_and_spell_out_only_done_or_blocked() {
         let mut entry = entry();
         entry.terminal_title_stripped = Some("Fix the flaky test".into());
+        // A named tab is left out: the default rows do not show it.
         entry.tab = Some("api".into());
         let config = AgentsSidebarConfig::default();
         let kinds = |state: &str| {
@@ -541,10 +542,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
                         ResolvedTokenKind::StateIcon,
                         ResolvedTokenKind::TerminalTitle("Fix the flaky test".into()),
                     ],
-                    vec![
-                        ResolvedTokenKind::Agent("pi".into()),
-                        ResolvedTokenKind::Tab("api".into()),
-                    ],
+                    vec![ResolvedTokenKind::Agent("pi".into())],
                 ],
                 "{state}"
             );
@@ -555,7 +553,6 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
                 vec![
                     ResolvedTokenKind::Agent("pi".into()),
                     ResolvedTokenKind::StateText(state.into()),
-                    ResolvedTokenKind::Tab("api".into()),
                 ]
             );
         }

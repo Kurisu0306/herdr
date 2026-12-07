@@ -50,7 +50,7 @@ chmod +x ~/.local/bin/herdr
 
 releases are tagged `fork-<upstream version>-<n>`, and `herdr --version` reports the tag in parentheses. `scripts/fork.sh` builds the fork, keeps installed releases side by side so you can switch back, and publishes a release.
 
-the image is rendered from the terminal output of a demo session on the default configuration: each agent takes two lines, its title and how long it has been in its state, then the agent, its state while blocked or done, and its tab. folding a space and the tree layout need a single machine in the sidebar: while saved ssh machines are connected, the sidebar keeps the split layout and offers no folding. details are in the [staged configuration docs](docs/next/website/src/content/docs/configuration.mdx).
+the image is rendered from the terminal output of a demo session on the default configuration: each agent takes two lines, its title and how long it has been in its state, then the agent and, while it is blocked or done, its state. folding a space and the tree layout need a single machine in the sidebar: while saved ssh machines are connected, the sidebar keeps the split layout and offers no folding. details are in the [staged configuration docs](docs/next/website/src/content/docs/configuration.mdx).
 
 ---
 

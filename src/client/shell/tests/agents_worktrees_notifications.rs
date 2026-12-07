@@ -793,6 +793,14 @@ fn agent_sidebar_honors_priority_symbols_tokens_and_stable_hits() {
 
 #[test]
 fn muted_agent_sidebar_rows_do_not_stack_terminal_faint() {
+    use crate::config::AgentSidebarToken;
+
+    // The default rows show no tab name, so ask for one beside the agent.
+    let mut config = Config::default();
+    config.ui.sidebar.agents.rows = vec![
+        vec![AgentSidebarToken::StateIcon, AgentSidebarToken::Workspace],
+        vec![AgentSidebarToken::Agent, AgentSidebarToken::Tab],
+    ];
     let mut projected = snapshot();
     projected.tabs[0].label = "second".into();
     projected.tabs[0].custom_label = true;
@@ -812,7 +820,7 @@ fn muted_agent_sidebar_rows_do_not_stack_terminal_faint() {
         tokens: Vec::new(),
         focused: true,
     }];
-    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
     state.set_snapshot(Box::new(projected));
     state.set_pane_surface(surface());
     let frame = state.compose(106, 30).expect("agent sidebar frame");
