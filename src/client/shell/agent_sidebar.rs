@@ -43,18 +43,89 @@ pub(super) struct AgentListOrder<'a> {
     pub(super) tree: bool,
 }
 
-/// The parts of the list order that only a single machine's list has.
+/// Folded spaces of every machine. A space is folded on its own machine, so spaces that share a
+/// name on two machines fold apart.
+#[derive(Clone, Copy)]
+pub(super) struct SpaceFolds<'a> {
+    local: &'a HashSet<String>,
+    remote: &'a HashMap<ClientEndpointId, HashSet<String>>,
+}
+
+impl<'a> SpaceFolds<'a> {
+    /// Folded space names on one machine.
+    pub(super) fn on(self, endpoint_id: &ClientEndpointId) -> Option<&'a HashSet<String>> {
+        if endpoint_id.is_local() {
+            Some(self.local)
+        } else {
+            self.remote.get(endpoint_id)
+        }
+    }
+
+    pub(super) fn contains(self, endpoint_id: &ClientEndpointId, space: &str) -> bool {
+        self.on(endpoint_id)
+            .is_some_and(|spaces| spaces.contains(space))
+    }
+
+    pub(super) fn is_empty(self) -> bool {
+        self.local.is_empty() && self.remote.values().all(HashSet::is_empty)
+    }
+}
+
+/// The parts of the list order that only this client knows.
 #[derive(Clone, Copy)]
 pub(super) struct LocalListOrder<'a> {
-    pub(super) collapsed: &'a HashSet<String>,
+    /// Folded spaces whose agents leave the list. `None` keeps them, for a list that draws the
+    /// folded headers itself.
+    pub(super) folds: Option<SpaceFolds<'a>>,
+    /// The tree arrangement, which a single machine's list has.
     pub(super) tree: bool,
 }
 
+impl LocalListOrder<'_> {
+    /// The same order with folded spaces kept in the list.
+    pub(super) fn keeping_folded(self) -> Self {
+        Self {
+            folds: None,
+            ..self
+        }
+    }
+}
+
 impl ClientShellConfig {
-    /// Folding and the tree arrangement, when either changes the list a single machine shows.
+    pub(super) fn space_folds(&self) -> SpaceFolds<'_> {
+        SpaceFolds {
+            local: &self.collapsed_spaces,
+            remote: &self.remote_collapsed_spaces,
+        }
+    }
+
+    /// Folds or unfolds a space on its machine.
+    pub(super) fn toggle_space_fold(&mut self, target: &super::agent_filter::AgentPanelFilter) {
+        let spaces = if target.endpoint_id.is_local() {
+            &mut self.collapsed_spaces
+        } else {
+            self.remote_collapsed_spaces
+                .entry(target.endpoint_id.clone())
+                .or_default()
+        };
+        if !spaces.remove(&target.space) {
+            spaces.insert(target.space.clone());
+        }
+    }
+
+    /// Unfolds every space on every machine. Reports whether any was folded.
+    pub(super) fn clear_space_folds(&mut self) -> bool {
+        let folded = !self.space_folds().is_empty();
+        self.collapsed_spaces.clear();
+        self.remote_collapsed_spaces.clear();
+        folded
+    }
+
+    /// Folding and the tree arrangement, when either changes the list this client shows.
     pub(super) fn local_list_order(&self) -> Option<LocalListOrder<'_>> {
-        (self.sidebar_tree || !self.collapsed_spaces.is_empty()).then_some(LocalListOrder {
-            collapsed: &self.collapsed_spaces,
+        let folds = self.space_folds();
+        (self.sidebar_tree || !folds.is_empty()).then_some(LocalListOrder {
+            folds: Some(folds),
             tree: self.sidebar_tree,
         })
     }
@@ -67,7 +138,7 @@ impl ClientShellConfig {
         AgentListOrder {
             sort: self.agent_panel_sort,
             space: self.agent_filter_space(endpoint_id, snapshot),
-            collapsed: Some(&self.collapsed_spaces),
+            collapsed: self.space_folds().on(endpoint_id),
             tree: self.sidebar_tree,
         }
     }
@@ -238,17 +309,20 @@ pub(super) fn render_agent_panel(
     if filter.is_some() || !starts.is_empty() {
         rows.iter_mut().for_each(AgentRow::drop_space_only_rows);
     }
-    let items = super::agent_groups::grouped_items(rows, &starts, |row, agents| {
+    let folds = config.space_folds();
+    let items = super::agent_groups::grouped_items(rows, &starts, |run| {
+        let space = name(&run[0]);
         super::agent_groups::AgentGroupHeader {
-            label: name(row),
+            fold: Some(super::agent_groups::GroupFold {
+                collapsed: folds.contains(endpoint_id, &space),
+                agents: run.len(),
+                attention: super::agent_groups::fold_attention(run.iter().map(|row| row.status)),
+            }),
+            label: space.clone(),
             target: super::agent_filter::AgentPanelFilter {
                 endpoint_id: endpoint_id.clone(),
-                space: name(row),
+                space,
             },
-            fold: Some(super::agent_groups::GroupFold {
-                collapsed: config.collapsed_spaces.contains(&name(row)),
-                agents,
-            }),
         }
     });
     let reveal = reveal_pane.and_then(|pane_id| {
@@ -466,6 +540,12 @@ fn render_group_header(
     let Some(control) = control else {
         return;
     };
+    // A folded space that holds a blocked or done agent takes that state's color, so folding it
+    // away does not hide that it is waiting on the user.
+    let attention = header
+        .fold
+        .filter(|fold| fold.collapsed)
+        .and_then(|fold| fold.attention);
     let width = (display_width(&control) as u16).min(rect.width);
     put_text(
         buffer,
@@ -473,12 +553,14 @@ fn render_group_header(
         rect.y,
         width,
         &control,
-        Style::default().fg(config.palette.accent),
+        Style::default().fg(attention.map_or(config.palette.accent, |status| {
+            status_color(status, &config.palette)
+        })),
     );
     if config.mouse_capture {
         hits.space_collapse_toggles.push((
             Rect::new(rect.right() - control_width, rect.y, control_width, 1),
-            header.target.space.clone(),
+            header.target.clone(),
         ));
     }
 }

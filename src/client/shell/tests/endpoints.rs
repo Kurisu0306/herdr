@@ -3087,3 +3087,181 @@ fn navigator_foreign_workspace_heading_keeps_the_workspace_target() {
         }] if activated == &endpoint_id && workspace_id == "ws_1"
     ));
 }
+
+/// This machine and a saved one, each with the spaces `client-shell` and `second` holding one
+/// agent, drawn as the combined grouped list.
+fn two_machines_with_two_spaces(config: ClientShellConfig) -> (ClientShellState, ClientEndpointId) {
+    let mut state = ClientShellState::new(config);
+    let profile = remote_profile();
+    let endpoint_id = ClientEndpointId::Ssh(profile.id.clone());
+    state.set_endpoint_catalog(&[profile]);
+    state.set_endpoint_status(&endpoint_id, ClientEndpointStatus::Online);
+    state.set_snapshot(Box::new(super::agent_filter::two_space_snapshot()));
+    state.set_pane_surface(surface());
+    let mut remote = super::agent_filter::two_space_snapshot();
+    remote.boot_id = "remote-boot".into();
+    state.set_endpoint_snapshot(&endpoint_id, Box::new(remote));
+    state.compose(106, 60).expect("combined endpoint frame");
+    (state, endpoint_id)
+}
+
+fn machine_fold_rect(
+    state: &ClientShellState,
+    endpoint_id: &ClientEndpointId,
+    space: &str,
+) -> Rect {
+    state
+        .hits
+        .space_collapse_toggles
+        .iter()
+        .find(|(_, target)| &target.endpoint_id == endpoint_id && target.space == space)
+        .map(|(rect, _)| *rect)
+        .expect("fold control")
+}
+
+/// Clicks and redraws tall enough for both machines' groups to stay on screen.
+fn click_machine_list(state: &mut ClientShellState, rect: Rect) -> ClientShellInput {
+    let outcome = super::agent_filter::click(state, rect);
+    state.compose(106, 60).expect("combined endpoint frame");
+    outcome
+}
+
+fn listed_machine_agents(state: &ClientShellState) -> Vec<(bool, &str)> {
+    state
+        .hits
+        .endpoint_agents
+        .iter()
+        .map(|(_, endpoint_id, pane_id)| (endpoint_id.is_local(), pane_id.as_str()))
+        .collect()
+}
+
+#[test]
+fn combined_list_folds_a_space_on_its_own_machine() {
+    let (mut state, remote) =
+        two_machines_with_two_spaces(ClientShellConfig::from_config(&Config::default()));
+    assert_eq!(state.hits.space_collapse_toggles.len(), 4);
+    assert_eq!(listed_machine_agents(&state).len(), 4);
+
+    let fold = machine_fold_rect(&state, &remote, "second");
+    let outcome = click_machine_list(&mut state, fold);
+
+    assert!(outcome.actions.is_empty() && outcome.requests.is_empty());
+    // The same-named space on this machine keeps its agent.
+    assert_eq!(
+        listed_machine_agents(&state),
+        [(true, "pane_1"), (true, "pane_2"), (false, "pane_1")]
+    );
+    // Every header stays, and the folded one says how many agents it holds.
+    assert_eq!(state.hits.agent_group_headers.len(), 4);
+    let frame = state.compose(106, 60).expect("combined endpoint frame");
+    assert!(frame_rows(&frame).iter().any(|row| row.contains("1 ▸")));
+    assert_eq!(state.config.agent_panel_filter, None);
+
+    let fold = machine_fold_rect(&state, &remote, "second");
+    click_machine_list(&mut state, fold);
+    assert_eq!(listed_machine_agents(&state).len(), 4);
+}
+
+#[test]
+fn combined_list_keeps_folded_agents_out_of_keyboard_navigation() {
+    let (mut state, remote) =
+        two_machines_with_two_spaces(ClientShellConfig::from_config(&Config::default()));
+    let fold = machine_fold_rect(&state, &remote, "second");
+    click_machine_list(&mut state, fold);
+    let fold = machine_fold_rect(&state, &ClientEndpointId::Local, "client-shell");
+    click_machine_list(&mut state, fold);
+
+    let targets = |state: &ClientShellState| {
+        super::super::aggregate_navigation::online_agent_targets(
+            &state.endpoints,
+            &state.active_endpoint_id,
+            state.config.agent_panel_sort,
+            state.config.agent_panel_filter.as_ref(),
+            state.config.local_list_order(),
+        )
+        .into_iter()
+        .map(|target| (target.endpoint_id.is_local(), target.pane_id))
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        targets(&state),
+        [(true, "pane_2".to_owned()), (false, "pane_1".to_owned())]
+    );
+
+    // Priority order draws no headers, so nothing could unfold a space there.
+    state.config.agent_panel_sort = crate::config::AgentPanelSortConfig::Priority;
+    assert_eq!(targets(&state).len(), 4);
+    state.compose(106, 60).expect("combined endpoint frame");
+    assert!(state.hits.space_collapse_toggles.is_empty());
+    assert_eq!(listed_machine_agents(&state).len(), 4);
+}
+
+#[test]
+fn folded_space_takes_the_color_of_an_agent_that_needs_the_user() {
+    use crate::api::schema::AgentStatus;
+
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    let profile = remote_profile();
+    let remote = ClientEndpointId::Ssh(profile.id.clone());
+    state.set_endpoint_catalog(&[profile]);
+    state.set_endpoint_status(&remote, ClientEndpointStatus::Online);
+    state.set_snapshot(Box::new(super::agent_filter::two_space_snapshot()));
+    state.set_pane_surface(surface());
+    let mut projected = super::agent_filter::two_space_snapshot();
+    projected.boot_id = "remote-boot".into();
+    projected.workspaces[1].agent_status = AgentStatus::Blocked;
+    projected.agents[1].agent_status = AgentStatus::Blocked;
+    state.set_endpoint_snapshot(&remote, Box::new(projected));
+    state.compose(106, 60).expect("combined endpoint frame");
+    let control_color = |state: &mut ClientShellState, endpoint_id: &ClientEndpointId, space| {
+        let frame = state.compose(106, 60).expect("combined endpoint frame");
+        let buffer = frame.to_ratatui_buffer().expect("buffer");
+        let rect = machine_fold_rect(state, endpoint_id, space);
+        buffer[cell_symbol_position(&frame, rect, "▸")].fg
+    };
+
+    let fold = machine_fold_rect(&state, &remote, "second");
+    click_machine_list(&mut state, fold);
+    let fold = machine_fold_rect(&state, &remote, "client-shell");
+    click_machine_list(&mut state, fold);
+
+    let blocked = super::super::status_color(AgentStatus::Blocked, &state.config.palette);
+    let calm = state.config.palette.accent;
+    assert_eq!(control_color(&mut state, &remote, "second"), blocked);
+    assert_eq!(control_color(&mut state, &remote, "client-shell"), calm);
+}
+
+#[test]
+fn saved_machine_keeps_its_folded_spaces_across_restarts() {
+    let path = std::env::temp_dir().join(format!(
+        "herdr-shell-remote-collapsed-spaces-{}-{}.json",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos()
+    ));
+    let config =
+        || ClientShellConfig::from_config(&Config::default()).with_preferences_path(path.clone());
+    let (mut state, remote) = two_machines_with_two_spaces(config());
+    let fold = machine_fold_rect(&state, &remote, "second");
+    click_machine_list(&mut state, fold);
+    let fold = machine_fold_rect(&state, &ClientEndpointId::Local, "client-shell");
+    click_machine_list(&mut state, fold);
+
+    let (reloaded, _) = two_machines_with_two_spaces(config());
+    assert_eq!(
+        listed_machine_agents(&reloaded),
+        [(true, "pane_2"), (false, "pane_1")]
+    );
+    // A machine's folds are its own: this machine's `second` stays open.
+    let folds = reloaded.config.space_folds();
+    assert!(folds.contains(&remote, "second"));
+    assert!(!folds.contains(&ClientEndpointId::Local, "second"));
+
+    // The way back in the mobile switcher unfolds every machine.
+    let mut state = reloaded;
+    assert!(state.config.clear_space_folds());
+    assert!(state.config.space_folds().is_empty());
+    let _ = std::fs::remove_file(path);
+}

@@ -32,7 +32,7 @@ fn toggle_rect(state: &ClientShellState, space: &str) -> Rect {
         .hits
         .space_collapse_toggles
         .iter()
-        .find(|(_, name)| name == space)
+        .find(|(_, target)| target.space == space)
         .map(|(rect, _)| *rect)
         .expect("collapse toggle")
 }

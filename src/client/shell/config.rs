@@ -99,6 +99,28 @@ impl ClientShellState {
                 spaces
             },
             remote_collapsed_groups,
+            remote_collapsed_spaces: {
+                let mut machines = self
+                    .config
+                    .remote_collapsed_spaces
+                    .iter()
+                    .filter_map(|(endpoint_id, spaces)| {
+                        let ClientEndpointId::Ssh(profile_id) = endpoint_id else {
+                            return None;
+                        };
+                        let mut collapsed_spaces = spaces.iter().cloned().collect::<Vec<_>>();
+                        collapsed_spaces.sort();
+                        (!collapsed_spaces.is_empty()).then(|| {
+                            preferences::ClientRemoteCollapsedSpaces {
+                                profile_id: profile_id.to_string(),
+                                collapsed_spaces,
+                            }
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                machines.sort_by(|left, right| left.profile_id.cmp(&right.profile_id));
+                machines
+            },
         };
         if let Err(error) = preferences::store(path, preferences) {
             self.set_endpoint_error(error);
@@ -159,6 +181,7 @@ impl ClientShellConfig {
             agent_panel_sort: config.ui.agent_panel_sort,
             sidebar_tree: config.ui.sidebar.layout == crate::config::SidebarLayoutConfig::Tree,
             collapsed_spaces: HashSet::new(),
+            remote_collapsed_spaces: HashMap::new(),
             agent_panel_filter: None,
             status_indicators: config.ui.status_indicators,
             sound_enabled: config.ui.sound.enabled,

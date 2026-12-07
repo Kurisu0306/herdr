@@ -33,7 +33,7 @@ an unofficial personal fork of [herdrdev/herdr](https://github.com/herdrdev/herd
 </p>
 
 - **filter by space** — a row of chips under the Agents title; click one to list only that space's agents. a chip takes its space's state color while that space is blocked or done.
-- **grouped and foldable** — the `grouped` order names each space above its agents, and a space folds from its header.
+- **grouped and foldable** — the `grouped` order names each space above its agents, and a space folds from its header, also in the combined list of several machines.
 - **same-named spaces are one group** — spaces opened on the same directory share a chip and a header.
 - **state ages** — each row ends with how long the agent has been in its current state, kept across server restarts.
 - **agent icons** — the `agent_icon` row token marks which agent a row belongs to.
@@ -50,7 +50,7 @@ chmod +x ~/.local/bin/herdr
 
 releases are tagged `fork-<upstream version>-<n>`, and `herdr --version` reports the tag in parentheses. `scripts/fork.sh` builds the fork, keeps installed releases side by side so you can switch back, and publishes a release.
 
-the image is rendered from the terminal output of a demo session on the default configuration: each agent takes two lines, its title and how long it has been in its state, then the agent and, while it is blocked or done, its state. folding a space and the tree layout need a single machine in the sidebar: while saved ssh machines are connected, the sidebar keeps the split layout and offers no folding. details are in the [staged configuration docs](docs/next/website/src/content/docs/configuration.mdx).
+the image is rendered from the terminal output of a demo session on the default configuration: each agent takes two lines, its title and how long it has been in its state, then the agent and, while it is blocked or done, its state. a space folds on each machine separately, and while a folded space holds a blocked or done agent its count takes that state's color. the tree layout needs a single machine in the sidebar: while saved ssh machines are connected, the sidebar keeps the split layout. details are in the [staged configuration docs](docs/next/website/src/content/docs/configuration.mdx).
 
 ---
 

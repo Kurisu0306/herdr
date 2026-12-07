@@ -628,7 +628,7 @@ fn mobile_items(
             .map(|label| format!("agents · {label}"))
             .unwrap_or_else(|| "agents".to_owned());
         items.push(MobileItem::section(title, palette));
-        if filter_space.is_some() || !config.collapsed_spaces.is_empty() {
+        if filter_space.is_some() || !config.space_folds().is_empty() {
             items.push(MobileItem::action(
                 "  × show all spaces",
                 ClientMobileTarget::ClearAgentFilter,
@@ -1031,8 +1031,7 @@ impl ClientShellState {
             }
             Some(ClientMobileTarget::ClearAgentFilter) => {
                 self.config.agent_panel_filter = None;
-                if !self.config.collapsed_spaces.is_empty() {
-                    self.config.collapsed_spaces.clear();
+                if self.config.clear_space_folds() {
                     self.persist_chrome_preferences(outcome);
                 }
                 outcome.repaint = true;

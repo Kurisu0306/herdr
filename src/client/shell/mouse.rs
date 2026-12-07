@@ -2030,9 +2030,7 @@ impl ClientShellState {
                     .find(|(rect, _)| super::contains(*rect, point))
                     .map(|(_, space)| space.clone());
                 if let Some(space) = space_toggle {
-                    if !self.config.collapsed_spaces.remove(&space) {
-                        self.config.collapsed_spaces.insert(space);
-                    }
+                    self.config.toggle_space_fold(&space);
                     outcome.repaint = true;
                     self.persist_chrome_preferences(outcome);
                     return;

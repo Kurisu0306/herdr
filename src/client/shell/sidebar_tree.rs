@@ -119,7 +119,10 @@ fn tree_entries<'a>(
                 })
             }),
             agent_count: rows.len(),
-            collapsed: config.collapsed_spaces.contains(name),
+            // The tree arranges this machine alone.
+            collapsed: config
+                .space_folds()
+                .contains(&ClientEndpointId::Local, name),
         };
         let collapsed = group.collapsed;
         let space_rows =
@@ -381,7 +384,10 @@ fn render_space_row(
             .min(rect.width);
         hits.space_collapse_toggles.push((
             Rect::new(rect.right() - width, rect.y, width, 1),
-            group.name.to_owned(),
+            AgentPanelFilter {
+                endpoint_id: ClientEndpointId::Local,
+                space: group.name.to_owned(),
+            },
         ));
     }
 }
