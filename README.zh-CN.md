@@ -49,7 +49,7 @@ chmod +x ~/.local/bin/herdr
 
 发布版本的标签格式为 `fork-<上游版本>-<序号>`，`herdr --version` 会在括号里显示这个标签。`scripts/fork.sh` 用于编译这个 fork、把各个已安装的版本并排保存以便切换回退，以及发布新版本。
 
-图片由演示会话的终端输出渲染而成，演示里 agent 行用的是单行布局：`[ui.sidebar.agents]` 下的 `rows = [["state_icon", "agent_icon", "terminal_title_stripped"]]`；默认每个 agent 占两行，先是标题，再是 agent 名和所在标签页。折叠工作区和树状布局只在侧边栏里只有一台机器时可用：连接了已保存的 SSH 机器时，侧边栏保持分栏布局，也不提供折叠。详细说明见[暂存的配置文档](docs/next/website/src/content/docs/zh-cn/configuration.mdx)。
+图片由演示会话的终端输出渲染而成，用的是默认配置：每个 agent 占两行，第一行是标题和处于当前状态的时长，第二行是 agent 名、blocked 或 done 时的状态，以及所在标签页。折叠工作区和树状布局只在侧边栏里只有一台机器时可用：连接了已保存的 SSH 机器时，侧边栏保持分栏布局，也不提供折叠。详细说明见[暂存的配置文档](docs/next/website/src/content/docs/zh-cn/configuration.mdx)。
 
 ---
 
